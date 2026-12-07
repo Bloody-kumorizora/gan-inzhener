@@ -1,0 +1,74 @@
+# Сайт Григория на GitHub Pages и его Telegram-бот.
+# Каждые 10 минут бот забирает новые сообщения (bot/poll.mjs), сохраняет работы и фото в репозиторий
+# и, если что-то поменялось, выкладывает сайт. Правка кода сайта (push в main) выкладывает сайт сразу.
+# Секреты: Settings → Secrets and variables → Actions → TG_TOKEN и TG_OWNER_IDS.
+# Pages: Settings → Pages → Source: GitHub Actions.
+name: Сайт и бот
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.save.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Новые сообщения бота
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_OWNER_IDS: ${{ secrets.TG_OWNER_IDS }}
+        run: node bot/poll.mjs
+      - name: Сохранить работы
+        id: save
+        run: |
+          git config user.name "gan-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p media
+          git add -A bot/store.json data/works.json media
+          if git diff --cached --quiet; then echo "changed=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git commit -q -m "Работы из бота"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
+          echo "changed=1" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: bot
+    if: always() && (github.event_name == 'push' || needs.bot.outputs.changed == '1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Собрать страницу
+        run: |
+          mkdir -p _site media
+          cp -r index.html .nojekyll assets data media _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: pages
+        uses: actions/deploy-pages@v4
