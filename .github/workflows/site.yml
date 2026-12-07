@@ -1,6 +1,6 @@
 # Сайт Григория на GitHub Pages и его Telegram-бот.
 # Каждые 10 минут бот забирает новые сообщения (bot/poll.mjs), сохраняет работы и фото в репозиторий
-# и, если что-то поменялось, выкладывает сайт. Правка кода сайта (push в main) выкладывает сайт сразу.
+# и, если что-то поменялось, выкладывает сайт. Push в main и ручной запуск (Run workflow) выкладывают сайт всегда.
 # Секреты: Settings → Secrets and variables → Actions → TG_TOKEN и TG_OWNER_IDS.
 # Pages: Settings → Pages → Source: GitHub Actions.
 name: Сайт и бот
@@ -50,7 +50,7 @@ jobs:
 
   deploy:
     needs: bot
-    if: always() && (github.event_name == 'push' || needs.bot.outputs.changed == '1')
+    if: always() && (github.event_name != 'schedule' || needs.bot.outputs.changed == '1')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
